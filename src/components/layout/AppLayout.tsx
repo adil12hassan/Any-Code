@@ -3,6 +3,11 @@ import {
     useState,
     type PointerEvent as ReactPointerEvent,
 } from "react";
+import { ConfirmDialog } from "../common/ConfirmDialog";
+import { useEditorTabs } from "../../hooks/useEditorTabs";
+import { fileTreeService } from "../../services/fileTreeService";
+import type { CursorPosition } from "../../types/editor";
+import type { FileEntry } from "../../types/files";
 import type { ActivityId, PanelTabId } from "../../types/layout";
 import { BottomPanel } from "../panel/BottomPanel";
 import { StatusBar } from "../status/StatusBar";
@@ -79,9 +84,11 @@ function readStoredNumber(
 export function AppLayout() {
     const [activeActivity, setActiveActivity] =
         useState<ActivityId>(readStoredActivity);
+
     const [sidebarVisible, setSidebarVisible] = useState<boolean>(() =>
         readStoredBoolean(STORAGE_KEYS.sidebarVisible, true),
     );
+
     const [sidebarWidth, setSidebarWidth] = useState<number>(() =>
         readStoredNumber(
             STORAGE_KEYS.sidebarWidth,
@@ -90,9 +97,11 @@ export function AppLayout() {
             MAX_SIDEBAR_WIDTH,
         ),
     );
+
     const [panelVisible, setPanelVisible] = useState<boolean>(() =>
         readStoredBoolean(STORAGE_KEYS.panelVisible, true),
     );
+
     const [panelHeight, setPanelHeight] = useState<number>(() =>
         readStoredNumber(
             STORAGE_KEYS.panelHeight,
@@ -101,8 +110,56 @@ export function AppLayout() {
             600,
         ),
     );
+
     const [activePanelTab, setActivePanelTab] =
         useState<PanelTabId>("terminal");
+
+    // File tree and editor state
+    const [fileTree, setFileTree] = useState<FileEntry[]>([]);
+
+    const [cursorPositions, setCursorPositions] = useState<
+        Record<string, CursorPosition>
+    >({});
+
+    const editorTabs = useEditorTabs();
+
+    useEffect(() => {
+        let isCancelled = false;
+
+        void fileTreeService.getTree().then((tree) => {
+            if (!isCancelled) {
+                setFileTree(tree);
+            }
+        });
+
+        return () => {
+            isCancelled = true;
+        };
+    }, []);
+
+    const handleOpenFile = async (entry: FileEntry) => {
+        if (entry.type !== "file") {
+            return;
+        }
+
+        const content = await fileTreeService.getFileContent(entry.path);
+
+        editorTabs.openFile({
+            path: entry.path,
+            name: entry.name,
+            content,
+        });
+    };
+
+    const handleCursorChange = (
+        tabId: string,
+        position: CursorPosition,
+    ) => {
+        setCursorPositions((currentPositions) => ({
+            ...currentPositions,
+            [tabId]: position,
+        }));
+    };
 
     useEffect(() => {
         window.localStorage.setItem(
@@ -216,7 +273,14 @@ export function AppLayout() {
 
                 {sidebarVisible && (
                     <>
-                        <Sidebar activity={activeActivity} width={sidebarWidth} />
+                        <Sidebar
+                            activeFilePath={editorTabs.activeTab?.path ?? null}
+                            activity={activeActivity}
+                            fileTree={fileTree}
+                            onOpenFile={(entry) => {
+                                void handleOpenFile(entry);
+                            }}
+                            width={sidebarWidth} />
                         <ResizeHandle
                             label="Drag to resize sidebar"
                             onPointerDown={handleSidebarResizeStart}
@@ -226,7 +290,14 @@ export function AppLayout() {
                 )}
 
                 <main className="flex min-w-0 flex-1 flex-col">
-                    <EditorWorkspace />
+                    <EditorWorkspace
+                        activeTab={editorTabs.activeTab}
+                        onCloseTab={editorTabs.requestCloseTab}
+                        onContentChange={editorTabs.updateContent}
+                        onCursorChange={handleCursorChange}
+                        onSelectTab={editorTabs.selectTab}
+                        tabs={editorTabs.tabs}
+                    />
 
                     {panelVisible && (
                         <>
@@ -246,7 +317,32 @@ export function AppLayout() {
                 </main>
             </div>
 
-            <StatusBar />
+            <StatusBar
+                activeFileName={editorTabs.activeTab?.name ?? null}
+                cursorPosition={
+                    editorTabs.activeTab
+                        ? (cursorPositions[editorTabs.activeTab.id] ?? {
+                            line: 1,
+                            column: 1,
+                        })
+                        : null
+                }
+                isDirty={editorTabs.activeTab?.isDirty ?? false}
+                languageLabel={editorTabs.activeTab?.languageLabel ?? null}
+            />
+
+            <ConfirmDialog
+                confirmLabel="Close without saving"
+                message={
+                    editorTabs.pendingCloseTab
+                        ? `${editorTabs.pendingCloseTab.name} has unsaved changes. Closing it will discard those changes.`
+                        : ""
+                }
+                onCancel={editorTabs.cancelCloseTab}
+                onConfirm={editorTabs.confirmCloseTab}
+                open={editorTabs.pendingCloseTab !== null}
+                title="Unsaved changes"
+            />
         </div>
     );
 }
