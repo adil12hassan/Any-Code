@@ -58,7 +58,7 @@ cargo --version
 Clone the repository and install the frontend dependencies:
 
 ```powershell
-git clone <repository-url>
+git clone https://github.com/adil12hassan/Any-Code.git
 cd any-code
 npm install
 ```
