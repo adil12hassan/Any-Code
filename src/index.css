@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+@theme {
+    --color-ide-bg: #181818;
+    --color-ide-editor: #1e1e1e;
+    --color-ide-toolbar: #1f1f1f;
+    --color-ide-activity: #1c1c1c;
+    --color-ide-sidebar: #202020;
+    --color-ide-panel: #181818;
+    --color-ide-status: #1f1f1f;
+    --color-ide-border: #303030;
+    --color-ide-text: #cccccc;
+    --color-ide-muted: #858585;
+    --color-ide-accent: #007acc;
+    --color-ide-accent-hover: #1a8ad4;
+    --color-ide-hover: #2a2d2e;
+    --color-ide-active: #37373d;
+    --color-ide-selection: #264f78;
+    --color-ide-success: #89d185;
+    --color-ide-warning: #cca700;
+    --color-ide-danger: #f14c4c;
+
+    --font-sans:
+        "Segoe UI", Inter, ui-sans-serif, system-ui, -apple-system,
+        BlinkMacSystemFont, sans-serif;
+    --font-mono:
+        "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+
+    --text-ide-xs: 0.6875rem;
+    --text-ide-xs--line-height: 1rem;
+    --text-ide-sm: 0.75rem;
+    --text-ide-sm--line-height: 1.125rem;
+    --text-ide-base: 0.8125rem;
+    --text-ide-base--line-height: 1.25rem;
+}
+
+:root {
+    color-scheme: dark;
+    font-family: var(--font-sans);
+    background-color: var(--color-ide-bg);
+    color: var(--color-ide-text);
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+@layer base {
+    * {
+        box-sizing: border-box;
+    }
+
+    html,
+    body,
+    #root {
+        width: 100%;
+        height: 100%;
+    }
+
+    body {
+        margin: 0;
+        overflow: hidden;
+        background-color: var(--color-ide-bg);
+        color: var(--color-ide-text);
+        font-family: var(--font-sans);
+        font-size: var(--text-ide-base);
+        line-height: var(--text-ide-base--line-height);
+    }
+
+    button,
+    input,
+    select,
+    textarea {
+        font: inherit;
+    }
+
+    button {
+        color: inherit;
+    }
+
+    ::selection {
+        background-color: var(--color-ide-selection);
+        color: #ffffff;
+    }
+
+    ::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+    }
+
+    ::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+        background-color: #424242;
+        border: 2px solid var(--color-ide-bg);
+        border-radius: 999px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+        background-color: #555555;
+    }
+}

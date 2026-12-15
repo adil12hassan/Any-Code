@@ -17,3 +17,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Code of Conduct.
 - EditorConfig and Git attributes for consistent formatting and line endings.
 - Architecture, development, and roadmap documentation, plus GitHub issue and pull request templates.
+- Tailwind CSS v4 configuration with centralized Any-Code theme tokens.

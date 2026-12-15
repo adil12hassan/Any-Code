@@ -20,8 +20,8 @@ This roadmap describes planned work. A feature is not complete until it is imple
 
 ## Phase 1 - Tailwind CSS and Application Layout
 
-- [ ] Install and configure Tailwind CSS v4
-- [ ] Add centralized theme tokens
+- [x] Install and configure Tailwind CSS v4
+- [x] Add centralized theme tokens
 - [ ] Replace scaffold styling
 - [ ] Build the main application layout
 - [ ] Add the activity bar
