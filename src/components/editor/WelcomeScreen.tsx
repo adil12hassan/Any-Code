@@ -1,4 +1,10 @@
-export function WelcomeScreen() {
+import { Icon } from "../common/icons";
+
+interface WelcomeScreenProps {
+    onOpenFiles: () => void;
+}
+
+export function WelcomeScreen({ onOpenFiles }: WelcomeScreenProps) {
     return (
         <div className="grid min-h-0 flex-1 place-items-center overflow-auto bg-ide-editor p-6">
             <div className="max-w-md text-center">
@@ -12,8 +18,17 @@ export function WelcomeScreen() {
                     Your lightweight desktop development environment.
                 </p>
                 <p className="mt-4 text-ide-sm text-ide-muted">
-                    Double-click a file in the mock explorer to open it in the editor.
+                    Open a real file from your computer, or double-click a file in the
+                    mock explorer.
                 </p>
+                <button
+                    className="mt-5 inline-flex items-center gap-2 rounded-md bg-ide-accent px-4 py-2 text-ide-sm font-medium text-white transition-colors hover:bg-ide-accent-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-ide-accent"
+                    onClick={onOpenFiles}
+                    type="button"
+                >
+                    <Icon className="h-4 w-4" name="open-file" />
+                    Open File
+                </button>
             </div>
         </div>
     );

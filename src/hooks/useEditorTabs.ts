@@ -1,44 +1,69 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { getLanguageForFile } from "../lib/languages";
-import type { EditorTab } from "../types/editor";
+import type { EditorTab, EditorTabSource } from "../types/editor";
 
-interface OpenFileOptions {
+interface OpenFileInput {
     path: string;
+    filePath?: string | null;
+    source?: EditorTabSource;
     name: string;
     content: string;
+}
+
+interface SavedFileResult {
+    path: string;
+    name: string;
 }
 
 export function useEditorTabs() {
     const [tabs, setTabs] = useState<EditorTab[]>([]);
     const [activeTabId, setActiveTabId] = useState<string | null>(null);
-    const [pendingCloseTab, setPendingCloseTab] =
-        useState<EditorTab | null>(null);
+    const [pendingCloseTabId, setPendingCloseTabId] = useState<string | null>(
+        null,
+    );
 
-    const activeTab =
-        tabs.find((tab) => tab.id === activeTabId) ?? null;
+    const activeTab = useMemo(
+        () => tabs.find((tab) => tab.id === activeTabId) ?? null,
+        [activeTabId, tabs],
+    );
 
-    const openFile = ({ path, name, content }: OpenFileOptions) => {
-        const existingTab = tabs.find((tab) => tab.path === path);
+    const pendingCloseTab = useMemo(
+        () => tabs.find((tab) => tab.id === pendingCloseTabId) ?? null,
+        [pendingCloseTabId, tabs],
+    );
 
-        if (existingTab) {
-            setActiveTabId(existingTab.id);
-            return;
-        }
+    const openFile = ({
+        path,
+        filePath = null,
+        source = "mock",
+        name,
+        content,
+    }: OpenFileInput) => {
+        setTabs((currentTabs) => {
+            if (currentTabs.some((tab) => tab.id === path)) {
+                return currentTabs;
+            }
 
-        const language = getLanguageForFile(path);
-        const tab: EditorTab = {
-            id: path,
-            path,
-            name,
-            languageId: language.id,
-            languageLabel: language.label,
-            originalContent: content,
-            currentContent: content,
-            isDirty: false,
-        };
+            const language = getLanguageForFile(name);
 
-        setTabs((currentTabs) => [...currentTabs, tab]);
-        setActiveTabId(tab.id);
+            return [
+                ...currentTabs,
+                {
+                    id: path,
+                    path,
+                    filePath,
+                    source,
+                    name,
+                    languageId: language.id,
+                    languageLabel: language.label,
+                    originalContent: content,
+                    currentContent: content,
+                    isDirty: false,
+                },
+            ];
+        });
+
+        setActiveTabId(path);
     };
 
     const selectTab = (tabId: string) => {
@@ -59,62 +84,98 @@ export function useEditorTabs() {
         );
     };
 
-    const closeTab = (tabId: string) => {
-        setTabs((currentTabs) => {
-            const closingIndex = currentTabs.findIndex(
-                (tab) => tab.id === tabId,
-            );
-            const remainingTabs = currentTabs.filter(
-                (tab) => tab.id !== tabId,
-            );
+    const markSaved = (
+        tabId: string,
+        savedContent: string,
+        savedFile?: SavedFileResult,
+    ) => {
+        setTabs((currentTabs) =>
+            currentTabs.map((tab) => {
+                if (tab.id !== tabId) {
+                    return tab;
+                }
 
-            if (activeTabId === tabId) {
-                const nextTab =
-                    remainingTabs[
-                    Math.min(closingIndex, remainingTabs.length - 1)
-                    ] ?? null;
-                setActiveTabId(nextTab?.id ?? null);
-            }
+                if (!savedFile) {
+                    return {
+                        ...tab,
+                        originalContent: savedContent,
+                        isDirty: tab.currentContent !== savedContent,
+                    };
+                }
 
-            return remainingTabs;
-        });
+                const language = getLanguageForFile(savedFile.name);
+
+                return {
+                    ...tab,
+                    id: savedFile.path,
+                    path: savedFile.path,
+                    filePath: savedFile.path,
+                    source: "disk",
+                    name: savedFile.name,
+                    languageId: language.id,
+                    languageLabel: language.label,
+                    originalContent: savedContent,
+                    isDirty: tab.currentContent !== savedContent,
+                };
+            }),
+        );
+
+        if (savedFile && activeTabId === tabId) {
+            setActiveTabId(savedFile.path);
+        }
+    };
+
+    const closeTabImmediately = (tabId: string) => {
+        const closingIndex = tabs.findIndex((tab) => tab.id === tabId);
+        const remainingTabs = tabs.filter((tab) => tab.id !== tabId);
+
+        setTabs(remainingTabs);
+
+        if (activeTabId === tabId) {
+            const nextTab =
+                remainingTabs[closingIndex] ?? remainingTabs[closingIndex - 1];
+            setActiveTabId(nextTab?.id ?? null);
+        }
     };
 
     const requestCloseTab = (tabId: string) => {
-        const tab = tabs.find((item) => item.id === tabId);
+        const tab = tabs.find((candidate) => candidate.id === tabId);
 
         if (!tab) {
             return;
         }
 
         if (tab.isDirty) {
-            setPendingCloseTab(tab);
+            setPendingCloseTabId(tabId);
             return;
         }
 
-        closeTab(tabId);
+        closeTabImmediately(tabId);
     };
 
     const confirmCloseTab = () => {
-        if (pendingCloseTab) {
-            closeTab(pendingCloseTab.id);
-            setPendingCloseTab(null);
+        if (!pendingCloseTabId) {
+            return;
         }
+
+        closeTabImmediately(pendingCloseTabId);
+        setPendingCloseTabId(null);
     };
 
     const cancelCloseTab = () => {
-        setPendingCloseTab(null);
+        setPendingCloseTabId(null);
     };
 
     return {
-        activeTab,
-        cancelCloseTab,
-        confirmCloseTab,
-        openFile,
-        pendingCloseTab,
-        requestCloseTab,
-        selectTab,
         tabs,
+        activeTab,
+        pendingCloseTab,
+        openFile,
+        selectTab,
         updateContent,
+        markSaved,
+        requestCloseTab,
+        confirmCloseTab,
+        cancelCloseTab,
     };
 }

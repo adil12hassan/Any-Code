@@ -6,6 +6,7 @@ import { WelcomeScreen } from "../editor/WelcomeScreen";
 interface EditorWorkspaceProps {
     tabs: EditorTab[];
     activeTab: EditorTab | null;
+    onOpenFiles: () => void;
     onSelectTab: (tabId: string) => void;
     onCloseTab: (tabId: string) => void;
     onContentChange: (tabId: string, content: string) => void;
@@ -15,6 +16,7 @@ interface EditorWorkspaceProps {
 export function EditorWorkspace({
     tabs,
     activeTab,
+    onOpenFiles,
     onSelectTab,
     onCloseTab,
     onContentChange,
@@ -40,7 +42,7 @@ export function EditorWorkspace({
                     tab={activeTab}
                 />
             ) : (
-                <WelcomeScreen />
+                <WelcomeScreen onOpenFiles={onOpenFiles} />
             )}
         </section>
     );

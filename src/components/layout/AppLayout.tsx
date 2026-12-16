@@ -3,12 +3,17 @@ import {
     useState,
     type PointerEvent as ReactPointerEvent,
 } from "react";
-import { ConfirmDialog } from "../common/ConfirmDialog";
 import { useEditorTabs } from "../../hooks/useEditorTabs";
+import {
+    openTextFiles,
+    saveTextFile,
+    saveTextFileAs,
+} from "../../services/fileService";
 import { fileTreeService } from "../../services/fileTreeService";
 import type { CursorPosition } from "../../types/editor";
 import type { FileEntry } from "../../types/files";
 import type { ActivityId, PanelTabId } from "../../types/layout";
+import { ConfirmDialog } from "../common/ConfirmDialog";
 import { BottomPanel } from "../panel/BottomPanel";
 import { StatusBar } from "../status/StatusBar";
 import { ActivityBar } from "./ActivityBar";
@@ -81,14 +86,20 @@ function readStoredNumber(
     return clamp(value, minimum, maximum);
 }
 
+function getErrorMessage(error: unknown): string {
+    if (error instanceof Error) {
+        return error.message;
+    }
+
+    return String(error);
+}
+
 export function AppLayout() {
     const [activeActivity, setActiveActivity] =
         useState<ActivityId>(readStoredActivity);
-
     const [sidebarVisible, setSidebarVisible] = useState<boolean>(() =>
         readStoredBoolean(STORAGE_KEYS.sidebarVisible, true),
     );
-
     const [sidebarWidth, setSidebarWidth] = useState<number>(() =>
         readStoredNumber(
             STORAGE_KEYS.sidebarWidth,
@@ -97,11 +108,9 @@ export function AppLayout() {
             MAX_SIDEBAR_WIDTH,
         ),
     );
-
     const [panelVisible, setPanelVisible] = useState<boolean>(() =>
         readStoredBoolean(STORAGE_KEYS.panelVisible, true),
     );
-
     const [panelHeight, setPanelHeight] = useState<number>(() =>
         readStoredNumber(
             STORAGE_KEYS.panelHeight,
@@ -110,56 +119,17 @@ export function AppLayout() {
             600,
         ),
     );
-
     const [activePanelTab, setActivePanelTab] =
         useState<PanelTabId>("terminal");
-
-    // File tree and editor state
     const [fileTree, setFileTree] = useState<FileEntry[]>([]);
-
     const [cursorPositions, setCursorPositions] = useState<
         Record<string, CursorPosition>
     >({});
+    const [fileError, setFileError] = useState<string | null>(null);
+    const [isFileOperationRunning, setIsFileOperationRunning] =
+        useState(false);
 
     const editorTabs = useEditorTabs();
-
-    useEffect(() => {
-        let isCancelled = false;
-
-        void fileTreeService.getTree().then((tree) => {
-            if (!isCancelled) {
-                setFileTree(tree);
-            }
-        });
-
-        return () => {
-            isCancelled = true;
-        };
-    }, []);
-
-    const handleOpenFile = async (entry: FileEntry) => {
-        if (entry.type !== "file") {
-            return;
-        }
-
-        const content = await fileTreeService.getFileContent(entry.path);
-
-        editorTabs.openFile({
-            path: entry.path,
-            name: entry.name,
-            content,
-        });
-    };
-
-    const handleCursorChange = (
-        tabId: string,
-        position: CursorPosition,
-    ) => {
-        setCursorPositions((currentPositions) => ({
-            ...currentPositions,
-            [tabId]: position,
-        }));
-    };
 
     useEffect(() => {
         window.localStorage.setItem(
@@ -190,6 +160,20 @@ export function AppLayout() {
         panelHeight,
     ]);
 
+    useEffect(() => {
+        let isCancelled = false;
+
+        void fileTreeService.getTree().then((tree) => {
+            if (!isCancelled) {
+                setFileTree(tree);
+            }
+        });
+
+        return () => {
+            isCancelled = true;
+        };
+    }, []);
+
     const handleSelectActivity = (activity: ActivityId) => {
         if (activity === activeActivity) {
             setSidebarVisible((visible) => !visible);
@@ -198,6 +182,112 @@ export function AppLayout() {
 
         setActiveActivity(activity);
         setSidebarVisible(true);
+    };
+
+    const handleOpenMockFile = async (entry: FileEntry) => {
+        if (entry.type !== "file") {
+            return;
+        }
+
+        const content = await fileTreeService.getFileContent(entry.path);
+
+        editorTabs.openFile({
+            path: entry.path,
+            filePath: null,
+            source: "mock",
+            name: entry.name,
+            content,
+        });
+    };
+
+    const handleOpenFiles = async () => {
+        setFileError(null);
+        setIsFileOperationRunning(true);
+
+        try {
+            const result = await openTextFiles();
+
+            for (const file of result.files) {
+                editorTabs.openFile({
+                    path: file.path,
+                    filePath: file.path,
+                    source: "disk",
+                    name: file.name,
+                    content: file.content,
+                });
+            }
+
+            if (result.errorMessages.length > 0) {
+                setFileError(result.errorMessages.join("\n"));
+            }
+        } catch (error) {
+            setFileError(`Could not open file: ${getErrorMessage(error)}`);
+        } finally {
+            setIsFileOperationRunning(false);
+        }
+    };
+
+    const handleSaveAs = async () => {
+        const activeTab = editorTabs.activeTab;
+
+        if (!activeTab) {
+            return;
+        }
+
+        setFileError(null);
+        setIsFileOperationRunning(true);
+
+        try {
+            const contentBeingSaved = activeTab.currentContent;
+            const savedFile = await saveTextFileAs(
+                contentBeingSaved,
+                activeTab.name,
+            );
+
+            if (savedFile) {
+                editorTabs.markSaved(activeTab.id, contentBeingSaved, savedFile);
+            }
+        } catch (error) {
+            setFileError(`Could not save file: ${getErrorMessage(error)}`);
+        } finally {
+            setIsFileOperationRunning(false);
+        }
+    };
+
+    const handleSave = async () => {
+        const activeTab = editorTabs.activeTab;
+
+        if (!activeTab) {
+            return;
+        }
+
+        if (!activeTab.filePath) {
+            await handleSaveAs();
+            return;
+        }
+
+        setFileError(null);
+        setIsFileOperationRunning(true);
+
+        try {
+            const contentBeingSaved = activeTab.currentContent;
+            await saveTextFile(activeTab.filePath, contentBeingSaved);
+            editorTabs.markSaved(activeTab.id, contentBeingSaved);
+        } catch (error) {
+            setFileError(`Could not save file: ${getErrorMessage(error)}`);
+        } finally {
+            setIsFileOperationRunning(false);
+        }
+    };
+
+    const handleCursorChange = (
+        tabId: string,
+        position: CursorPosition,
+    ) => {
+        setCursorPositions((currentPositions) => ({
+            ...currentPositions,
+            [tabId]: position,
+        }));
     };
 
     const handleSidebarResizeStart = (
@@ -256,8 +346,20 @@ export function AppLayout() {
     };
 
     return (
-        <div className="grid h-full grid-rows-[40px_minmax(0,1fr)_24px] bg-ide-bg text-ide-text">
+        <div className="relative grid h-full grid-rows-[40px_minmax(0,1fr)_24px] bg-ide-bg text-ide-text">
             <Toolbar
+                canSave={editorTabs.activeTab?.isDirty ?? false}
+                canSaveAs={editorTabs.activeTab !== null}
+                isFileOperationRunning={isFileOperationRunning}
+                onOpenFiles={() => {
+                    void handleOpenFiles();
+                }}
+                onSave={() => {
+                    void handleSave();
+                }}
+                onSaveAs={() => {
+                    void handleSaveAs();
+                }}
                 onTogglePanel={() => setPanelVisible((visible) => !visible)}
                 onToggleSidebar={() => setSidebarVisible((visible) => !visible)}
                 panelVisible={panelVisible}
@@ -278,9 +380,10 @@ export function AppLayout() {
                             activity={activeActivity}
                             fileTree={fileTree}
                             onOpenFile={(entry) => {
-                                void handleOpenFile(entry);
+                                void handleOpenMockFile(entry);
                             }}
-                            width={sidebarWidth} />
+                            width={sidebarWidth}
+                        />
                         <ResizeHandle
                             label="Drag to resize sidebar"
                             onPointerDown={handleSidebarResizeStart}
@@ -295,6 +398,9 @@ export function AppLayout() {
                         onCloseTab={editorTabs.requestCloseTab}
                         onContentChange={editorTabs.updateContent}
                         onCursorChange={handleCursorChange}
+                        onOpenFiles={() => {
+                            void handleOpenFiles();
+                        }}
                         onSelectTab={editorTabs.selectTab}
                         tabs={editorTabs.tabs}
                     />
@@ -330,6 +436,27 @@ export function AppLayout() {
                 isDirty={editorTabs.activeTab?.isDirty ?? false}
                 languageLabel={editorTabs.activeTab?.languageLabel ?? null}
             />
+
+            {fileError && (
+                <div className="absolute right-4 top-12 z-[90] w-[min(420px,calc(100vw-2rem))] rounded-lg border border-ide-danger/60 bg-ide-sidebar p-3 shadow-2xl">
+                    <div className="flex items-start justify-between gap-3">
+                        <div>
+                            <p className="font-medium text-ide-text">File operation failed</p>
+                            <p className="mt-1 whitespace-pre-wrap text-ide-sm leading-5 text-ide-muted">
+                                {fileError}
+                            </p>
+                        </div>
+                        <button
+                            aria-label="Dismiss file error"
+                            className="rounded px-2 py-1 text-ide-muted transition-colors hover:bg-ide-hover hover:text-ide-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-ide-accent"
+                            onClick={() => setFileError(null)}
+                            type="button"
+                        >
+                            ×
+                        </button>
+                    </div>
+                </div>
+            )}
 
             <ConfirmDialog
                 confirmLabel="Close without saving"

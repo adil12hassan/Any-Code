@@ -15,7 +15,9 @@ export type IconName =
     | "output"
     | "folder"
     | "file"
-    | "chevron-right";
+    | "chevron-right"
+    | "open-file"
+    | "save";
 
 interface IconProps {
     name: IconName;
@@ -120,6 +122,20 @@ const iconPaths: Record<IconName, ReactNode> = {
         </>
     ),
     "chevron-right": <path d="m9 6 6 6-6 6" />,
+    "open-file": (
+        <>
+            <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
+            <path d="M12 11v6" />
+            <path d="m9.5 13.5 2.5-2.5 2.5 2.5" />
+        </>
+    ),
+    save: (
+        <>
+            <path d="M5 3h12l4 4v14H5z" />
+            <path d="M8 3v5h8V3" />
+            <path d="M8 21v-7h8v7" />
+        </>
+    ),
 };
 
 export function Icon({ name, className = "h-5 w-5" }: IconProps) {
